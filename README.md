@@ -1,16 +1,16 @@
 # PersistedQueue Consumer Validation
 
-An **independent consumer project** for testing the published [PersistedQueue](https://pypi.org/project/persistedqueue/) Python package and verifying examples in its [public README](https://github.com/katedra-software/persisted-queue#readme).
+**Independent, executable validation of the published [PersistedQueue](https://pypi.org/project/persistedqueue/) library and its [public documentation](https://github.com/katedra-software/persisted-queue#readme).**
 
-This project is deliberately **separate from the PersistedQueue source repository**. Its purpose is to catch errors that library-internal tests can miss: incorrect installation instructions, broken public API examples, unexpected dependencies, and documentation that no longer matches a published release.
+This Katedra Software repository is intentionally separate from the [PersistedQueue source repository](https://github.com/katedra-software/persisted-queue). It tests the experience of a developer installing from PyPI, helping detect packaging problems, broken examples, unexpected dependencies, and documentation drift.
 
 ## Principles
 
-1. **Test as a user.** Install `persistedqueue` from PyPI, not from a neighboring source checkout.
-2. **Keep examples executable.** Each public README example should have a matching script here.
-3. **Keep the library and example in sync.** A validated example change must be copied back into the public README.
-4. **Make results reproducible.** Record the Python and PersistedQueue versions used for every release check.
-5. **Separate published and development testing.** Never mistake a local editable installation for a PyPI release.
+1. **Test as a consumer.** Import the package installed from PyPI, never the adjacent source checkout.
+2. **Executable documentation.** Every runnable public README example has a corresponding script here.
+3. **Keep both sides synchronized.** Copy code from the rendered library README into this project when validating it; update the public README when a tested example changes.
+4. **Record evidence.** Keep the exact Python version, installed package version, commands, and results.
+5. **Distinguish releases from candidates.** Test unpublished wheels in separate environments; don't mistake an editable install for a public release.
 
 ## Project layout
 
@@ -19,7 +19,8 @@ persistedqueue_test/
 ├── .vscode/
 ├── examples/
 │   ├── __init__.py
-│   └── example_01_quickstart.py
+│   ├── example_01_quickstart.py
+│   └── example_02_persistence.py
 ├── .gitignore
 ├── environment.yml
 ├── LICENSE
@@ -27,11 +28,11 @@ persistedqueue_test/
 └── README.md
 ```
 
-Additional examples belong under `examples/` and use the convention `example_NN_topic.py`, such as `example_02_persistence.py`. The `example_` prefix makes filenames valid Python identifiers for ordinary imports. The `__init__.py` file allows the examples directory to be imported as a package.
+Use `example_NN_topic.py` for future scripts. The `example_` prefix makes filenames ordinary Python module identifiers, and the numbers keep the examples ordered.
 
 ## Environment
 
-The project's `environment.yml` declares Python 3.12 from conda-forge and installs the **published** PersistedQueue distribution with pip:
+The project uses Conda for isolation, but **PersistedQueue itself does not require Conda**. The intended `environment.yml` is:
 
 ```yaml
 name: persistedqueue_user_test
@@ -44,26 +45,24 @@ dependencies:
       - persistedqueue
 ```
 
-> **Naming note:** The environment name in this file is `persistedqueue_user_test`. If you have already created a Conda environment with a different name, activate that actual name instead. Use `conda env list` to check.
-
-PersistedQueue does not require Conda; this project uses it to keep the test environment isolated and reproducible. The package has no third-party runtime dependencies.
+The library has no third-party runtime dependencies. Example applications such as Duplicate Finder may have their own dependencies; don't add them here unless a specific consumer example needs them.
 
 ### First-time setup (Windows CMD)
 
-1. Open File Explorer at the **consumer project root**, type `cmd` in the address bar, and press Enter. This opens a new CMD window in the correct directory, independently of VS Code's other terminals.
+1. In File Explorer, open the `persistedqueue_test` project folder, type `cmd` in the address bar, and press Enter. **This starts a new CMD window in the correct directory**, independently of VS Code terminals.
 2. Create the environment:
 
    ```cmd
    conda env create -f environment.yml
    ```
 
-3. Activate it:
+3. Activate the environment named in `environment.yml`:
 
    ```cmd
    conda activate persistedqueue_user_test
    ```
 
-4. Verify the interpreter and installed distribution:
+4. Verify the interpreter, package metadata, and import location:
 
    ```cmd
    python --version
@@ -71,11 +70,17 @@ PersistedQueue does not require Conda; this project uses it to keep the test env
    python -c "import persistedqueue; print(persistedqueue.__file__)"
    ```
 
-   The import path should point into this environment's `Lib\site-packages`, **not** the PersistedQueue source repository.
+The import path should point into the active Conda environment's `Lib\site-packages`, not the PersistedQueue source tree. If the environment already exists, activate it instead of recreating it. Check names with `conda env list`.
 
-## Run the current Quick Start
+## Validated examples
 
-From the **consumer project root**, with `persistedqueue_user_test` active:
+The following examples were independently exercised against **PersistedQueue 0.1.0** with **Python 3.12**. These are historical validation claims, **not** a statement that 0.1.0 is the latest available release.
+
+### Example 01: Quick Start
+
+**File:** [`examples/example_01_quickstart.py`](examples/example_01_quickstart.py)
+
+Demonstrates an in-memory message bus, queue creation, posting, claiming, completion, and cleanup. An empty claim immediately after posting is treated as an unexpected condition.
 
 ```cmd
 python examples\example_01_quickstart.py
@@ -87,88 +92,101 @@ Expected:
 Message processed successfully
 ```
 
-The example opens an in-memory SQLite bus, creates a queue, posts a binary payload, claims it, completes it, and closes the bus. The warning branch is deliberately more informative than a generic empty-queue message:
+### Example 02: Persistence
 
-```python
-print("[WARNING] No message available after posting")
+**File:** [`examples/example_02_persistence.py`](examples/example_02_persistence.py)
+
+Demonstrates file-backed SQLite persistence by posting a message, closing the bus, reopening the same database with a new `MessageBus`, retrieving the queue, claiming the message, and completing it. A temporary directory keeps the example repeatable.
+
+```cmd
+python examples\example_02_persistence.py
 ```
 
-Because this script has just posted a message, an empty claim would be unexpected. **An in-memory database does not prove persistence across restarts.** A separate persistence example should use a file-backed database.
+Expected:
 
-## Retest after a new published release
+```text
+Persisted message recovered successfully
+```
 
-From a **new CMD window** in the consumer project root:
+This validates persistence across **bus instances**, not abrupt process termination or crash recovery.
+
+### Run both examples
+
+In a **new CMD window opened at the project root**, activate the environment, then run:
+
+```cmd
+conda activate persistedqueue_user_test
+python examples\example_01_quickstart.py
+python examples\example_02_persistence.py
+```
+
+If either script raises an exception, prints a warning unexpectedly, or produces different output, investigate before recording a pass.
+
+## Retesting after a published release
+
+For a quick check in the existing consumer environment:
 
 ```cmd
 conda activate persistedqueue_user_test
 python -m pip install --upgrade persistedqueue
 python -m pip show persistedqueue
+python -c "import persistedqueue; print(persistedqueue.__file__)"
 python examples\example_01_quickstart.py
+python examples\example_02_persistence.py
 ```
 
-Record the installed version and outcome in the release log below. Note that `pip install --upgrade` tests the newest release available on the configured index; it does **not** necessarily test a local development change.
+`--upgrade` installs the newest version available from the configured package index. **Always inspect `pip show`** rather than assuming which version was installed.
 
-For a completely clean install, create a **new environment** with a distinct name, rather than relying on packages left over from an earlier test. For a specific published release, temporarily pin the requirement to `persistedqueue==X.Y.Z` and recreate the environment.
+For a **clean release acceptance test**, create a fresh Conda environment with a unique name and install the desired public version using `python -m pip install persistedqueue==X.Y.Z`. Run the same examples in that environment. Do not reuse an environment with an editable library install.
 
-## Validate a development candidate (separate mode)
+### Development candidate testing
 
-When testing changes **before** they reach PyPI, build a wheel in the library repository using `python -m build`, then install that wheel into a **separate, fresh test environment**. Keep this distinct from the environment used to validate the public release. Record the wheel filename, version, and Git commit tested.
+Before a new version reaches PyPI, build its wheel in the **library** repository with `python -m build` and install the resulting wheel into a **different fresh environment**. Record the wheel name, source Git commit, and version. Do not use `pip install -e` as evidence that a published distribution will work.
 
-Do **not** use `pip install -e` against the library source for consumer-release validation: editable installs can hide packaging problems.
+## Adding or changing an example
 
-## Adding an example
+1. Choose one behavior that belongs in the public documentation: persistence, retries, worker ownership, transactions, and so on.
+2. Create the next `examples/example_NN_topic.py` file.
+3. Use `main()` and `if __name__ == "__main__": main()` so importing the module does not execute the example.
+4. Import the **public** `persistedqueue` API; handle `claim()` returning `None` and close resources reliably.
+5. Make output explicit. Use `TemporaryDirectory` for file-backed test data when appropriate.
+6. Add or update the corresponding example in the **PersistedQueue library README**.
+7. **Copy from the rendered README preview** into the consumer project and run it unchanged, as a real reader would.
+8. Compare output to the README's documented result; fix any mismatch in both places.
+9. Record the exact package/Python versions and outcome in the validation log.
+10. Commit changes in the appropriate repositories. Keep documentation and examples synchronized.
 
-1. Choose a narrow public behavior to demonstrate, for example persistence, retries, worker ownership, or transactions.
-2. Create `examples/example_NN_topic.py` using the next available number.
-3. Put runnable logic in `main()` and use an entry-point guard:
-
-   ```python
-   def main():
-       # Demonstrate one public behavior.
-       pass
-
-   if __name__ == "__main__":
-       main()
-   ```
-
-4. Import only the public `persistedqueue` API, plus standard-library modules when needed. Do not import the library's private source modules.
-5. Handle expected conditions explicitly (for example, `claim()` returning `None`). Close resources in `finally` or an appropriate context manager.
-6. Make the result observable with clear success and warning messages. Use temporary files or directories for persistent-data examples, and clean them up.
-7. Run the example from a clean consumer environment. Confirm its output and inspect its import location.
-8. Copy the **validated** example into the public PersistedQueue README, or link to it when it is too long for a quick-start section.
-9. Verify the README instructions by following them verbatim, then commit the example and documentation changes together when appropriate.
-
-Avoid examples that require `blake3` or the Duplicate Finder application's dependencies unless the example is explicitly about that separate application.
+**Rule:** A new README example is not labeled *independently validated* until it has actually run against the claimed version.
 
 ## Release validation checklist
 
-For each new published release:
-
-- [ ] Fresh or explicitly updated consumer environment
-- [ ] `python --version` recorded
-- [ ] `python -m pip show persistedqueue` confirms the intended version
-- [ ] Import resolves to the consumer environment's `site-packages`
-- [ ] Every documented example executes successfully
-- [ ] Warnings, exceptions, and output match the documented behavior
-- [ ] Any changed examples are reflected in the library README
-- [ ] Results recorded below, including failures and fixes
+- [ ] Fresh or deliberately updated consumer environment
+- [ ] Python version recorded
+- [ ] `python -m pip show persistedqueue` shows the intended version
+- [ ] Import path resolves to the consumer environment's `site-packages`
+- [ ] Quick Start executes and prints the expected result
+- [ ] Persistence example executes and prints the expected result
+- [ ] All other README examples execute as documented
+- [ ] Public README and consumer scripts match
+- [ ] Version, date, and results recorded below
 
 ### Validation log
 
-| Date | Python | PersistedQueue | Source | Examples run | Result / notes |
+| Date | Python | PersistedQueue | Source | Examples | Result |
 |---|---|---|---|---|---|
-| YYYY-MM-DD | 3.12.x | 0.1.0 | Production PyPI | `example_01_quickstart.py` | Fill in after the reproducible check |
+| 2026-12 (day not recorded) | 3.12 | 0.1.0 | Published PyPI package | 01 Quick Start, 02 Persistence | Passed in independent consumer environment |
+| 2026-12-17 | 3.12 | 0.1.1 | Production PyPI | 01 Quick Start, 02 Persistence | PASSED: TestPyPI and production upgrades from 0.1.0; both examples successful |
 
-Do not mark a release validated until you have actually run the examples against that release.
+When testing 0.1.1 or later, **add a new row** rather than rewriting the historical 0.1.0 result. Record the exact date and patch version when available.
 
-## Relationship to the library test suite
+## Relationship to the library tests
 
-This project **complements**, but does not replace, PersistedQueue's internal regression tests. The library repository tests implementation details and edge cases; this project checks the **installed public distribution and its documented usage**.
+The library's own five-phase regression suite tests implementation behavior and edge cases. This repository complements those tests by checking that the **installed public distribution** and **copyable documentation examples** work from a consumer's perspective.
 
-- [PersistedQueue repository](https://github.com/katedra-software/persisted-queue)
-- [Public README](https://github.com/katedra-software/persisted-queue#readme)
+- [PersistedQueue library](https://github.com/katedra-software/persisted-queue)
+- [Library README](https://github.com/katedra-software/persisted-queue#readme)
 - [Report a library issue](https://github.com/katedra-software/persisted-queue/issues)
 
 ## License
 
-See this project's `LICENSE` file. PersistedQueue itself is distributed under the MIT License.
+See this repository's `LICENSE` file. PersistedQueue is distributed under the MIT License.
