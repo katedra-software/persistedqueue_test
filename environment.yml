@@ -1,0 +1,9 @@
+name: persistedqueue_user_test
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+
+  - pip:
+      - persistedqueue==0.1.0
